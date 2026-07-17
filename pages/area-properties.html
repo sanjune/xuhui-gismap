@@ -1,0 +1,74 @@
+<!-- 区域属性页面：选中区域的详细信息 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>区域属性 - 地图勾边工具</title>
+  <link rel="stylesheet" href="../colors_and_type.css">
+  <style>
+    body { margin: 0; overflow: hidden; font-family: var(--font-sans); background: var(--color-slate-50); }
+  </style>
+</head>
+<body>
+  <div style="max-width: 480px; margin: 40px auto; padding: 24px; background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);">
+    <h2 style="margin: 0 0 16px; font-size: var(--text-lg); color: var(--color-slate-800);">区域属性</h2>
+
+    <!-- 名称编辑 -->
+    <div style="margin-bottom: 16px;">
+      <label style="display: block; font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">区域名称</label>
+      <input type="text" value="配送区域 A" style="width: 100%; padding: 8px 12px; border: 1px solid var(--color-slate-200); border-radius: var(--radius-md); font-size: var(--text-sm); outline: none; box-sizing: border-box;">
+    </div>
+
+    <!-- 颜色选择 -->
+    <div style="margin-bottom: 16px;">
+      <label style="display: block; font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">填充颜色</label>
+      <div style="display: flex; gap: 8px;">
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--color-primary); cursor: pointer; border: 2px solid var(--color-primary);"></div>
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: #22c55e; cursor: pointer;"></div>
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: #f59e0b; cursor: pointer;"></div>
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: #ef4444; cursor: pointer;"></div>
+        <div style="width: 32px; height: 32px; border-radius: var(--radius-md); background: #8b5cf6; cursor: pointer;"></div>
+      </div>
+    </div>
+
+    <!-- 属性数据 -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+      <div style="padding: 12px; background: var(--color-slate-50); border-radius: var(--radius-md);">
+        <div style="font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">面积</div>
+        <div style="font-family: var(--font-mono); font-size: var(--text-base); font-weight: 500; color: var(--color-slate-800);">5,234,000 m²</div>
+      </div>
+      <div style="padding: 12px; background: var(--color-slate-50); border-radius: var(--radius-md);">
+        <div style="font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">周长</div>
+        <div style="font-family: var(--font-mono); font-size: var(--text-base); font-weight: 500; color: var(--color-slate-800);">9,120 m</div>
+      </div>
+      <div style="padding: 12px; background: var(--color-slate-50); border-radius: var(--radius-md);">
+        <div style="font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">顶点数</div>
+        <div style="font-family: var(--font-mono); font-size: var(--text-base); font-weight: 500; color: var(--color-slate-800);">8</div>
+      </div>
+      <div style="padding: 12px; background: var(--color-slate-50); border-radius: var(--radius-md);">
+        <div style="font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">创建时间</div>
+        <div style="font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-slate-800);">2026-07-12</div>
+      </div>
+    </div>
+
+    <!-- 坐标列表 -->
+    <div style="margin-bottom: 16px;">
+      <label style="display: block; font-size: var(--text-xs); color: var(--color-slate-500); margin-bottom: 4px;">顶点坐标</label>
+      <div style="max-height: 160px; overflow-y: auto; background: var(--color-slate-50); border-radius: var(--radius-md); padding: 8px 12px; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-slate-700);">
+        <div>[116.397428, 39.909230]</div>
+        <div>[116.408428, 39.915230]</div>
+        <div>[116.420428, 39.908230]</div>
+        <div>[116.418428, 39.895230]</div>
+        <div>[116.405428, 39.890230]</div>
+        <div>[116.397428, 39.909230]</div>
+      </div>
+    </div>
+
+    <!-- 操作按钮 -->
+    <div style="display: flex; gap: 8px;">
+      <button style="flex: 1; padding: 8px 16px; background: var(--color-primary); color: white; border: none; border-radius: var(--radius-md); cursor: pointer;">复制坐标</button>
+      <button style="flex: 1; padding: 8px 16px; background: white; color: var(--color-danger); border: 1px solid var(--color-slate-200); border-radius: var(--radius-md); cursor: pointer;">删除区域</button>
+    </div>
+  </div>
+</body>
+</html>

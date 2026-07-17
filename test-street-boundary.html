@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Test Street Boundary</title>
+  <script src="https://webapi.amap.com/loader.js"></script>
+</head>
+<body>
+  <div id="result"></div>
+  <div id="map" style="width:0;height:0;"></div>
+  <script>
+    window._AMapSecurityConfig = { securityJsCode: '617cfb7b57b22be11e091c27c7474b16' };
+    AMapLoader.load({
+      key: '5f43a1bbece3340393d998d60690f283',
+      version: '2.0',
+      plugins: ['AMap.DistrictSearch']
+    }).then(AMap => {
+      const map = new AMap.Map('map');
+      const ds = new AMap.DistrictSearch({ extensions: 'all', subdistrict: 0, level: 'street' });
+      ds.search('湖南路街道', (status, result) => {
+        const out = document.getElementById('result');
+        if (status !== 'complete' || !result.districtList || !result.districtList[0]) {
+          out.innerText = '查询失败: ' + status + ' ' + JSON.stringify(result);
+          return;
+        }
+        const d = result.districtList[0];
+        const info = {
+          name: d.name,
+          adcode: d.adcode,
+          level: d.level,
+          center: d.center ? [d.center.getLng(), d.center.getLat()] : null,
+          boundariesCount: d.boundaries ? d.boundaries.length : 0,
+          firstBoundaryLength: d.boundaries && d.boundaries[0] ? d.boundaries[0].length : 0
+        };
+        out.innerText = JSON.stringify(info, null, 2);
+      });
+    }).catch(e => {
+      document.getElementById('result').innerText = '加载失败: ' + e.message;
+    });
+  </script>
+</body>
+</html>

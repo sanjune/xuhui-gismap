@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>徐汇区小区边界展示</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    #map-container { width: 100vw; height: 100vh; position: relative; background: #f5f5f5; }
+    #canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    .overlay { position: absolute; top: 16px; left: 16px; background: rgba(255, 255, 255, 0.95); padding: 16px; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.15); z-index: 100; min-width: 200px; }
+    .overlay h1 { font-size: 16px; margin-bottom: 12px; color: #333; }
+    .overlay .info { font-size: 13px; color: #666; margin-bottom: 8px; }
+    .overlay .count { font-size: 24px; font-weight: bold; color: #1677ff; }
+    .legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    .legend-color { width: 24px; height: 16px; border-radius: 2px; background: rgba(82, 196, 26, 0.3); border: 1px solid #52c41a; }
+    .legend-text { font-size: 12px; color: #666; }
+    .tooltip { position: absolute; background: rgba(0,0,0,0.8); color: white; padding: 8px 12px; border-radius: 4px; font-size: 12px; pointer-events: none; z-index: 200; display: none; }
+    .controls { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .controls label { font-size: 13px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .controls input[type="range"] { flex: 1; }
+    .search-box { margin-top: 12px; }
+    .search-box input { width: 100%; padding: 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px; }
+    .search-results { max-height: 150px; overflow-y: auto; margin-top: 8px; border: 1px solid #f0f0f0; border-radius: 4px; }
+    .search-results div { padding: 8px; cursor: pointer; font-size: 12px; }
+    .search-results div:hover { background: #f5f5f5; }
+  </style>
+</head>
+<body>
+  <div id="map-container">
+    <canvas id="canvas"></canvas>
+    <div class="overlay">
+      <h1>徐汇区小区边界</h1>
+      <div class="info">数据源: xq_polyon.geojsonl</div>
+      <div class="count" id="feature-count">0</div>
+      <div class="info">个小区</div>
+      <div class="legend">
+        <div class="legend-color"></div>
+        <div class="legend-text">小区边界</div>
+      </div>
+      <div class="controls">
+        <label>
+          透明度:
+          <input type="range" id="opacity-slider" min="0" max="100" value="30">
+        </label>
+        <label>
+          边框粗细:
+          <input type="range" id="stroke-slider" min="0.5" max="3" step="0.5" value="1">
+        </label>
+      </div>
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="搜索小区名称...">
+        <div id="search-results"></div>
+      </div>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const mapContainer = document.getElementById('map-container');
+    const featureCount = document.getElementById('feature-count');
+    const opacitySlider = document.getElementById('opacity-slider');
+    const strokeSlider = document.getElementById('stroke-slider');
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+    const tooltip = document.getElementById('tooltip');
+
+    let features = [];
+    let visibleFeatures = [];
+    let bounds = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity };
+    let transform = { scale: 1, offsetX: 0, offsetY: 0 };
+    let viewCenter = { lng: 121.44, lat: 31.18 };
+    let zoom = 12;
+    let selectedFeature = null;
+    let hoveredFeature = null;
+
+    function lngLatToPixel(lng, lat) {
+      const x = (lng - bounds.minLng) / (bounds.maxLng - bounds.minLng) * canvas.width;
+      const y = (1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * canvas.height;
+      return { x, y };
+    }
+
+    function pixelToLngLat(x, y) {
+      const lng = bounds.minLng + x / canvas.width * (bounds.maxLng - bounds.minLng);
+      const lat = bounds.minLat + (1 - y / canvas.height) * (bounds.maxLat - bounds.minLat);
+      return { lng, lat };
+    }
+
+    function calculateBounds() {
+      bounds = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity };
+      features.forEach(feature => {
+        const coords = feature.geometry.coordinates;
+        function processCoords(c) {
+          if (Array.isArray(c)) {
+            if (c.length === 2 && typeof c[0] === 'number') {
+              bounds.minLng = Math.min(bounds.minLng, c[0]);
+              bounds.maxLng = Math.max(bounds.maxLng, c[0]);
+              bounds.minLat = Math.min(bounds.minLat, c[1]);
+              bounds.maxLat = Math.max(bounds.maxLat, c[1]);
+            } else {
+              c.forEach(processCoords);
+            }
+          }
+        }
+        processCoords(coords);
+      });
+      const padding = 0.05;
+      const lngDiff = bounds.maxLng - bounds.minLng;
+      const latDiff = bounds.maxLat - bounds.minLat;
+      bounds.minLng -= lngDiff * padding;
+      bounds.maxLng += lngDiff * padding;
+      bounds.minLat -= latDiff * padding;
+      bounds.maxLat += latDiff * padding;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#e8f4fd';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = '#d9ecff';
+      ctx.lineWidth = 0.5;
+      const gridSize = 50;
+      for (let x = 0; x < canvas.width; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const opacity = parseFloat(opacitySlider.value) / 100;
+      const strokeWidth = parseFloat(strokeSlider.value);
+
+      visibleFeatures.forEach(feature => {
+        const isHovered = hoveredFeature === feature;
+        const isSelected = selectedFeature === feature;
+        
+        ctx.fillStyle = isSelected ? `rgba(22, 119, 255, ${opacity * 1.5})` : 
+                        isHovered ? `rgba(250, 140, 22, ${opacity * 1.2})` : 
+                        `rgba(82, 196, 26, ${opacity})`;
+        ctx.strokeStyle = isSelected ? '#1677ff' : isHovered ? '#fa8c16' : '#52c41a';
+        ctx.lineWidth = isSelected ? strokeWidth + 1 : isHovered ? strokeWidth + 0.5 : strokeWidth;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        const coords = feature.geometry.coordinates;
+        function drawPolygon(polygon) {
+          polygon.forEach(ring => {
+            if (ring.length < 3) return;
+            ctx.beginPath();
+            ring.forEach((coord, i) => {
+              const { x, y } = lngLatToPixel(coord[0], coord[1]);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          });
+        }
+
+        if (feature.geometry.type === 'Polygon') {
+          drawPolygon(coords);
+        } else if (feature.geometry.type === 'MultiPolygon') {
+          coords.forEach(drawPolygon);
+        }
+      });
+    }
+
+    function handleResize() {
+      canvas.width = mapContainer.clientWidth;
+      canvas.height = mapContainer.clientHeight;
+      draw();
+    }
+
+    function handleMouseMove(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      hoveredFeature = null;
+      for (let i = visibleFeatures.length - 1; i >= 0; i--) {
+        const feature = visibleFeatures[i];
+        if (isPointInFeature(x, y, feature)) {
+          hoveredFeature = feature;
+          break;
+        }
+      }
+
+      if (hoveredFeature) {
+        canvas.style.cursor = 'pointer';
+        tooltip.style.display = 'block';
+        tooltip.style.left = `${e.clientX - rect.left + 10}px`;
+        tooltip.style.top = `${e.clientY - rect.top - 40}px`;
+        tooltip.textContent = hoveredFeature.properties.SECT_NAME_ || '未命名小区';
+      } else {
+        canvas.style.cursor = 'default';
+        tooltip.style.display = 'none';
+      }
+      draw();
+    }
+
+    function isPointInFeature(x, y, feature) {
+      const coords = feature.geometry.coordinates;
+      function checkPolygon(polygon) {
+        for (const ring of polygon) {
+          if (ring.length < 3) continue;
+          let inside = false;
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const xi = lngLatToPixel(ring[i][0], ring[i][1]).x;
+            const yi = lngLatToPixel(ring[i][0], ring[i][1]).y;
+            const xj = lngLatToPixel(ring[j][0], ring[j][1]).x;
+            const yj = lngLatToPixel(ring[j][0], ring[j][1]).y;
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+              inside = !inside;
+            }
+          }
+          if (inside) return true;
+        }
+        return false;
+      }
+
+      if (feature.geometry.type === 'Polygon') {
+        return checkPolygon(coords);
+      } else if (feature.geometry.type === 'MultiPolygon') {
+        for (const polygon of coords) {
+          if (checkPolygon(polygon)) return true;
+        }
+      }
+      return false;
+    }
+
+    function handleClick(e) {
+      if (hoveredFeature) {
+        selectedFeature = selectedFeature === hoveredFeature ? null : hoveredFeature;
+        draw();
+      }
+    }
+
+    function handleSearch() {
+      const keyword = searchInput.value.trim().toLowerCase();
+      if (!keyword) {
+        visibleFeatures = features;
+        searchResults.innerHTML = '';
+        draw();
+        return;
+      }
+
+      const results = features.filter(f => {
+        const name = (f.properties.SECT_NAME_ || '').toLowerCase();
+        const addr = (f.properties.SECT_ADDR_ || '').toLowerCase();
+        return name.includes(keyword) || addr.includes(keyword);
+      });
+
+      visibleFeatures = results;
+      searchResults.innerHTML = results.map((f, i) => 
+        `<div onclick="selectFeature(${i})">${f.properties.SECT_NAME_ || '未命名小区'}</div>`
+      ).join('');
+
+      if (results.length > 0) {
+        const first = results[0];
+        const coords = first.geometry.coordinates;
+        let avgLng = 0, avgLat = 0, count = 0;
+        function collectCoords(c) {
+          if (Array.isArray(c)) {
+            if (c.length === 2 && typeof c[0] === 'number') {
+              avgLng += c[0];
+              avgLat += c[1];
+              count++;
+            } else {
+              c.forEach(collectCoords);
+            }
+          }
+        }
+        collectCoords(coords);
+        if (count > 0) {
+          avgLng /= count;
+          avgLat /= count;
+          zoomToFeature(avgLng, avgLat);
+        }
+      }
+      draw();
+    }
+
+    window.selectFeature = function(index) {
+      const feature = visibleFeatures[index];
+      selectedFeature = feature;
+      searchInput.value = feature.properties.SECT_NAME_ || '';
+      searchResults.innerHTML = '';
+      
+      const coords = feature.geometry.coordinates;
+      let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      function findBounds(c) {
+        if (Array.isArray(c)) {
+          if (c.length === 2 && typeof c[0] === 'number') {
+            minLng = Math.min(minLng, c[0]);
+            maxLng = Math.max(maxLng, c[0]);
+            minLat = Math.min(minLat, c[1]);
+            maxLat = Math.max(maxLat, c[1]);
+          } else {
+            c.forEach(findBounds);
+          }
+        }
+      }
+      findBounds(coords);
+      
+      const centerLng = (minLng + maxLng) / 2;
+      const centerLat = (minLat + maxLat) / 2;
+      const width = maxLng - minLng;
+      const height = maxLat - minLat;
+      
+      bounds = {
+        minLng: centerLng - width * 1.5,
+        maxLng: centerLng + width * 1.5,
+        minLat: centerLat - height * 1.5,
+        maxLat: centerLat + height * 1.5,
+      };
+      
+      draw();
+    };
+
+    function zoomToFeature(lng, lat) {
+      const padding = 0.02;
+      bounds = {
+        minLng: lng - padding,
+        maxLng: lng + padding,
+        minLat: lat - padding,
+        maxLat: lat + padding,
+      };
+      draw();
+    }
+
+    async function loadData() {
+      try {
+        const response = await fetch('/xq_polygons_gcj02.geojson');
+        const data = await response.json();
+        features = data.features || [];
+        visibleFeatures = features;
+        featureCount.textContent = features.length;
+        calculateBounds();
+        draw();
+      } catch (error) {
+        console.error('加载数据失败:', error);
+        alert('加载小区边界数据失败，请检查网络连接');
+      }
+    }
+
+    window.addEventListener('resize', handleResize);
+    canvas.addEventListener('mousemove', handleMouseMove);
+    canvas.addEventListener('click', handleClick);
+    opacitySlider.addEventListener('input', draw);
+    strokeSlider.addEventListener('input', draw);
+    searchInput.addEventListener('input', handleSearch);
+
+    handleResize();
+    loadData();
+  </script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+
+# macOS 资源文件（AppleDouble / DS_Store）
+._*
+**/._*
+.DS_Store
+**/.DS_Store
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# IDE / 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 日志
+*.log
+
+# Windows 系统文件
+Thumbs.db
+ehthumbs.db
+Desktop.ini

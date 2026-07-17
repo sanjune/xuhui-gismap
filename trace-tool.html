@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>徐汇区街镇边界描图工具</title>
+  <script>
+    window._AMapSecurityConfig = { securityJsCode: '617cfb7b57b22be11e091c27c7474b16' };
+  </script>
+  <script src="https://webapi.amap.com/loader.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; overflow: hidden; }
+    #map { width: 100vw; height: 100vh; }
+    .panel {
+      position: absolute;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      padding: 16px;
+      z-index: 100;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .panel h3 { margin: 0 0 12px; font-size: 15px; color: #1f2937; }
+    .panel label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; }
+    .panel input[type="file"],
+    .panel input[type="text"],
+    .panel input[type="number"],
+    .panel input[type="range"] {
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 6px 8px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .panel input[type="range"] { padding: 0; }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .btn {
+      width: 100%;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: white;
+      font-size: 13px;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn.secondary { background: #6b7280; }
+    .btn.secondary:hover { background: #4b5563; }
+    .btn.danger { background: #dc2626; }
+    .btn.danger:hover { background: #b91c1c; }
+    .btn.active { background: #059669; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .poly-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: #f3f4f6;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .poly-item input { flex: 1; margin: 0; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 4px; }
+    .poly-item .actions { display: flex; gap: 4px; }
+    .poly-item button { padding: 4px 8px; font-size: 12px; border: none; border-radius: 4px; cursor: pointer; }
+    .hint { font-size: 11px; color: #6b7280; line-height: 1.5; margin-top: 4px; }
+    .left-panel { left: 16px; top: 16px; width: 300px; }
+    .right-panel { right: 16px; top: 16px; width: 300px; }
+    .bottom-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255,255,255,0.95);
+      padding: 10px 20px;
+      border-radius: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      z-index: 100;
+      font-size: 13px;
+      color: #374151;
+      display: flex;
+      gap: 20px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- 左侧：图片配准 -->
+  <div class="panel left-panel">
+    <h3>1. 叠加底图</h3>
+    <label>上传划分图</label>
+    <input type="file" id="imageInput" accept="image/*">
+    <div class="hint">支持 JPG/PNG。上传后拖动滑块对齐到高德底图。</div>
+
+    <label>透明度 <span id="opacityVal">0.6</span></label>
+    <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.6">
+
+    <h3 style="margin-top:16px">2. 地理配准（调整四至）</h3>
+    <div class="row">
+      <div><label>北 (N)</label><input type="number" id="north" step="0.001" value="31.200"></div>
+      <div><label>南 (S)</label><input type="number" id="south" step="0.001" value="31.130"></div>
+    </div>
+    <div class="row">
+      <div><label>西 (W)</label><input type="number" id="west" step="0.001" value="121.395"></div>
+      <div><label>东 (E)</label><input type="number" id="east" step="0.001" value="121.475"></div>
+    </div>
+    <button class="btn" id="applyBounds">应用边界</button>
+    <button class="btn secondary" id="fitXuhui">适配徐汇区大致范围</button>
+    <button class="btn secondary" id="adjustModeBtn" disabled>进入图片适配模式</button>
+    <div class="hint" id="adjustHint">以道路/河流为参照，反复微调四至，使图片与底图重合。或开启适配模式后用鼠标拖动/滚轮缩放图片。</div>
+  </div>
+
+  <!-- 右侧：描绘与导出 -->
+  <div class="panel right-panel">
+    <h3>3. 描绘街镇边界</h3>
+    <button class="btn" id="drawBtn">开始绘制多边形</button>
+    <button class="btn secondary" id="stopDrawBtn">结束绘制</button>
+    <button class="btn secondary" id="clearBtn">清空所有</button>
+
+    <h3 style="margin-top:16px">区域列表</h3>
+    <div id="polyList"></div>
+
+    <h3 style="margin-top:16px">4. 导入/导出</h3>
+    <button class="btn secondary" id="loadExistingBtn">加载现有边界参考</button>
+    <button class="btn" id="exportBtn">导出 street-boundaries.json</button>
+    <button class="btn secondary" id="saveProjectBtn">保存工程</button>
+    <label style="margin-top:8px">加载工程</label>
+    <input type="file" id="loadProjectInput" accept=".json">
+  </div>
+
+  <!-- 底部提示 -->
+  <div class="bottom-bar">
+    <span id="statusText">就绪</span>
+    <span>|</span>
+    <span>已描绘: <b id="polyCount">0</b></span>
+    <span>|</span>
+    <span>当前点: <b id="cursorPos">-</b></span>
+  </div>
+
+  <script>
+    // 高德 Key（与项目一致）
+    const AMAP_KEY = '5f43a1bbece3340393d998d60690f283';
+
+    let AMap, map, mouseTool, polygonEditor;
+    let imageOverlay = null;
+    let currentImageUrl = null;
+    let polygons = []; // { id, name, polygonObj, path: [LngLat] }
+    let isDrawing = false;
+    let nextId = 1;
+
+    // 图片适配模式
+    let isAdjustMode = false;
+    let isDraggingImage = false;
+    let dragStartPixel = null;
+    let dragStartBounds = null;
+    let imageOutline = null;
+    let cornerMarkers = [];
+
+    // 初始化地图
+    async function initMap() {
+      AMap = await AMapLoader.load({
+        key: AMAP_KEY,
+        version: '2.0',
+        plugins: ['AMap.MouseTool', 'AMap.PolygonEditor', 'AMap.Scale', 'AMap.ToolBar', 'AMap.DistrictSearch']
+      });
+
+      map = new AMap.Map('map', {
+        center: [121.435, 31.165],
+        zoom: 13,
+        viewMode: '2D'
+      });
+
+      map.addControl(new AMap.Scale());
+      map.addControl(new AMap.ToolBar({
+        position: 'LB'
+      }));
+
+      mouseTool = new AMap.MouseTool(map);
+      mouseTool.on('draw', onPolygonDrawn);
+
+      map.on('mousemove', e => {
+        document.getElementById('cursorPos').textContent =
+          `${e.lnglat.getLng().toFixed(4)}, ${e.lnglat.getLat().toFixed(4)}`;
+      });
+
+      setupEvents();
+      drawXuhuiDistrict();
+    }
+
+    // 绘制徐汇区边界（所有项目地图底图均需显示）
+    function drawXuhuiDistrict() {
+      const districtSearch = new AMap.DistrictSearch({
+        level: 'district',
+        subdistrict: 0,
+        extensions: 'all'
+      });
+      districtSearch.search('徐汇区', (status, result) => {
+        if (status !== 'complete' || !result.districtList || result.districtList.length === 0) {
+          console.warn('徐汇区边界查询失败', status, result);
+          return;
+        }
+        const district = result.districtList[0];
+        if (!district.boundaries || district.boundaries.length === 0) return;
+
+        const polygons = district.boundaries.map(boundary => {
+          return new AMap.Polygon({
+            path: boundary,
+            fillColor: '#3b82f6',
+            strokeColor: '#1d4ed8',
+            strokeWeight: 2,
+            fillOpacity: 0.08,
+            bubble: true,
+            zIndex: 5
+          });
+        });
+        map.add(polygons);
+      });
+    }
+
+    // 读取当前四至输入
+    function readBoundsInputs() {
+      return {
+        north: parseFloat(document.getElementById('north').value),
+        south: parseFloat(document.getElementById('south').value),
+        west: parseFloat(document.getElementById('west').value),
+        east: parseFloat(document.getElementById('east').value)
+      };
+    }
+
+    // 写入当前四至输入
+    function writeBoundsInputs(bounds) {
+      document.getElementById('north').value = bounds.north.toFixed(6);
+      document.getElementById('south').value = bounds.south.toFixed(6);
+      document.getElementById('west').value = bounds.west.toFixed(6);
+      document.getElementById('east').value = bounds.east.toFixed(6);
+    }
+
+    // 图片适配模式开关
+    function toggleAdjustMode() {
+      if (!currentImageUrl) return;
+      isAdjustMode = !isAdjustMode;
+      const btn = document.getElementById('adjustModeBtn');
+      const hint = document.getElementById('adjustHint');
+
+      if (isAdjustMode) {
+        btn.textContent = '退出图片适配模式';
+        btn.classList.add('active');
+        hint.textContent = '适配模式已开启：在地图上拖动可平移图片，拖动四个橙色角点可缩放图片，按 Esc 退出。';
+        map.setStatus({ dragEnable: false });
+        bindAdjustEvents();
+        showImageOutline();
+      } else {
+        btn.textContent = '进入图片适配模式';
+        btn.classList.remove('active');
+        hint.textContent = '以道路/河流为参照，反复微调四至，使图片与底图重合。或开启适配模式后用鼠标拖动平移、拖动角点缩放图片。';
+        map.setStatus({ dragEnable: true });
+        unbindAdjustEvents();
+        hideImageOutline();
+      }
+    }
+
+    function bindAdjustEvents() {
+      map.on('mousedown', onAdjustMouseDown);
+      map.on('mousemove', onAdjustMouseMove);
+      map.on('mouseup', onAdjustMouseUp);
+      document.addEventListener('keydown', onAdjustKeyDown);
+    }
+
+    function unbindAdjustEvents() {
+      map.off('mousedown', onAdjustMouseDown);
+      map.off('mousemove', onAdjustMouseMove);
+      map.off('mouseup', onAdjustMouseUp);
+      document.removeEventListener('keydown', onAdjustKeyDown);
+    }
+
+    function onAdjustMouseDown(e) {
+      if (!isAdjustMode) return;
+      isDraggingImage = true;
+      dragStartPixel = [e.pixel.x, e.pixel.y];
+      dragStartBounds = readBoundsInputs();
+    }
+
+    function onAdjustMouseMove(e) {
+      if (!isAdjustMode || !isDraggingImage || !dragStartPixel || !dragStartBounds) return;
+      const currentPixel = [e.pixel.x, e.pixel.y];
+      const startLngLat = map.containerToLngLat(dragStartPixel);
+      const currentLngLat = map.containerToLngLat(currentPixel);
+      const dLng = currentLngLat.getLng() - startLngLat.getLng();
+      const dLat = currentLngLat.getLat() - startLngLat.getLat();
+
+      const newBounds = {
+        north: dragStartBounds.north + dLat,
+        south: dragStartBounds.south + dLat,
+        west: dragStartBounds.west + dLng,
+        east: dragStartBounds.east + dLng
+      };
+      writeBoundsInputs(newBounds);
+      updateImageOutline(newBounds);
+    }
+
+    function onAdjustMouseUp() {
+      if (!isAdjustMode || !isDraggingImage) return;
+      isDraggingImage = false;
+      dragStartPixel = null;
+      dragStartBounds = null;
+      updateImageOverlay();
+    }
+
+    function onAdjustKeyDown(e) {
+      if (e.key === 'Escape' && isAdjustMode) {
+        toggleAdjustMode();
+      }
+    }
+
+    function showImageOutline() {
+      hideImageOutline();
+      const bounds = readBoundsInputs();
+      updateImageOutline(bounds);
+      updateCornerMarkers(bounds);
+    }
+
+    function updateImageOutline(bounds) {
+      const path = [
+        new AMap.LngLat(bounds.west, bounds.north),
+        new AMap.LngLat(bounds.east, bounds.north),
+        new AMap.LngLat(bounds.east, bounds.south),
+        new AMap.LngLat(bounds.west, bounds.south),
+        new AMap.LngLat(bounds.west, bounds.north)
+      ];
+      if (imageOutline) {
+        imageOutline.setPath(path);
+      } else {
+        imageOutline = new AMap.Polygon({
+          path,
+          fillColor: 'transparent',
+          strokeColor: '#f59e0b',
+          strokeWeight: 2,
+          strokeStyle: 'dashed',
+          zIndex: 100,
+          bubble: true
+        });
+        map.add(imageOutline);
+      }
+    }
+
+    function updateCornerMarkers(bounds) {
+      const corners = [
+        { key: 'nw', pos: [bounds.west, bounds.north] },
+        { key: 'ne', pos: [bounds.east, bounds.north] },
+        { key: 'sw', pos: [bounds.west, bounds.south] },
+        { key: 'se', pos: [bounds.east, bounds.south] }
+      ];
+
+      corners.forEach((corner, index) => {
+        let marker = cornerMarkers[index];
+        if (marker) {
+          marker.setPosition(corner.pos);
+        } else {
+          marker = new AMap.Marker({
+            position: corner.pos,
+            draggable: true,
+            zIndex: 101,
+            cursor: 'move',
+            content: `<div style="width:14px;height:14px;background:#f59e0b;border:2px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.3);transform:translate(-50%,-50%);"></div>`,
+            offset: new AMap.Pixel(0, 0)
+          });
+          marker.on('dragging', e => onCornerDrag(corner.key, e));
+          marker.on('dragend', () => {
+            updateImageOverlay();
+            updateCornerMarkersOnDragEnd();
+          });
+          map.add(marker);
+          cornerMarkers[index] = marker;
+        }
+        marker.cornerKey = corner.key;
+      });
+    }
+
+    function onCornerDrag(key, e) {
+      const pos = e.lnglat;
+      const bounds = readBoundsInputs();
+      const lng = pos.getLng();
+      const lat = pos.getLat();
+
+      if (key === 'nw' || key === 'sw') bounds.west = lng;
+      if (key === 'ne' || key === 'se') bounds.east = lng;
+      if (key === 'nw' || key === 'ne') bounds.north = lat;
+      if (key === 'sw' || key === 'se') bounds.south = lat;
+
+      // 防止交叉
+      if (bounds.west >= bounds.east) bounds.east = bounds.west + 0.0001;
+      if (bounds.south >= bounds.north) bounds.north = bounds.south + 0.0001;
+
+      writeBoundsInputs(bounds);
+      updateImageOutline(bounds);
+      updateImageOverlay();
+    }
+
+    function updateCornerMarkersOnDragEnd() {
+      const bounds = readBoundsInputs();
+      updateCornerMarkers(bounds);
+    }
+
+    function hideImageOutline() {
+      if (imageOutline) {
+        map.remove(imageOutline);
+        imageOutline = null;
+      }
+      cornerMarkers.forEach(marker => {
+        if (marker) map.remove(marker);
+      });
+      cornerMarkers = [];
+    }
+
+    // 更新图片叠加层
+    function updateImageOverlay() {
+      if (!currentImageUrl) return;
+      const bounds = readBoundsInputs();
+      const opacity = parseFloat(document.getElementById('opacity').value);
+
+      if (imageOverlay) {
+        map.remove(imageOverlay);
+      }
+
+      const amapBounds = new AMap.Bounds(
+        new AMap.LngLat(bounds.west, bounds.south),
+        new AMap.LngLat(bounds.east, bounds.north)
+      );
+
+      imageOverlay = new AMap.ImageLayer({
+        url: currentImageUrl,
+        bounds: amapBounds,
+        opacity: opacity,
+        zIndex: 10,
+        zooms: [3, 20]
+      });
+      map.add(imageOverlay);
+      document.getElementById('statusText').textContent = '底图已更新';
+    }
+
+    // 文件上传
+    function setupEvents() {
+      document.getElementById('imageInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          currentImageUrl = ev.target.result;
+          updateImageOverlay();
+          document.getElementById('statusText').textContent = '图片已加载';
+          document.getElementById('adjustModeBtn').disabled = false;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('opacity').addEventListener('input', e => {
+        document.getElementById('opacityVal').textContent = e.target.value;
+        updateImageOverlay();
+      });
+
+      document.getElementById('applyBounds').addEventListener('click', updateImageOverlay);
+      document.getElementById('adjustModeBtn').addEventListener('click', toggleAdjustMode);
+
+      document.getElementById('fitXuhui').addEventListener('click', () => {
+        document.getElementById('north').value = '31.205';
+        document.getElementById('south').value = '31.125';
+        document.getElementById('west').value = '121.395';
+        document.getElementById('east').value = '121.475';
+        map.setCenter([121.435, 31.165]);
+        map.setZoom(13);
+        updateImageOverlay();
+      });
+
+      document.getElementById('drawBtn').addEventListener('click', startDraw);
+      document.getElementById('stopDrawBtn').addEventListener('click', stopDraw);
+      document.getElementById('clearBtn').addEventListener('click', clearAll);
+      document.getElementById('exportBtn').addEventListener('click', exportGeoJSON);
+      document.getElementById('loadExistingBtn').addEventListener('click', loadExistingBoundaries);
+      document.getElementById('saveProjectBtn').addEventListener('click', saveProject);
+      document.getElementById('loadProjectInput').addEventListener('change', loadProject);
+    }
+
+    function startDraw() {
+      if (isDrawing) return;
+      isDrawing = true;
+      mouseTool.polygon({
+        fillColor: '#3b82f6',
+        strokeColor: '#1d4ed8',
+        strokeWeight: 2,
+        fillOpacity: 0.25
+      });
+      document.getElementById('drawBtn').classList.add('active');
+      document.getElementById('statusText').textContent = '绘制中：点击地图添加顶点，双击或点击起点闭合';
+    }
+
+    function stopDraw() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      mouseTool.close();
+      document.getElementById('drawBtn').classList.remove('active');
+      document.getElementById('statusText').textContent = '绘制结束';
+    }
+
+    function onPolygonDrawn(e) {
+      const polygonObj = e.obj;
+      const path = polygonObj.getPath().map(p => [p.getLng(), p.getLat()]);
+      // 闭合
+      if (path.length > 0 &&
+          (path[0][0] !== path[path.length - 1][0] || path[0][1] !== path[path.length - 1][1])) {
+        path.push([...path[0]]);
+      }
+
+      const item = {
+        id: nextId++,
+        name: `街镇${polygons.length + 1}`,
+        polygonObj,
+        path
+      };
+      polygons.push(item);
+
+      // 开启编辑
+      enableEdit(item);
+      renderPolyList();
+      updateStatus();
+
+      // 继续绘制下一个
+      if (isDrawing) {
+        setTimeout(() => mouseTool.polygon({
+          fillColor: '#3b82f6',
+          strokeColor: '#1d4ed8',
+          strokeWeight: 2,
+          fillOpacity: 0.25
+        }), 50);
+      }
+    }
+
+    function enableEdit(item) {
+      if (polygonEditor) polygonEditor.close();
+      polygonEditor = new AMap.PolygonEditor(map, item.polygonObj);
+      polygonEditor.open();
+      polygonEditor.on('adjust', () => {
+        item.path = item.polygonObj.getPath().map(p => [p.getLng(), p.getLat()]);
+      });
+      polygonEditor.on('addnode', () => {
+        item.path = item.polygonObj.getPath().map(p => [p.getLng(), p.getLat()]);
+      });
+      polygonEditor.on('removenode', () => {
+        item.path = item.polygonObj.getPath().map(p => [p.getLng(), p.getLat()]);
+      });
+    }
+
+    function renderPolyList() {
+      const container = document.getElementById('polyList');
+      container.innerHTML = '';
+      polygons.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'poly-item';
+        div.innerHTML = `
+          <input type="text" value="${item.name}" data-id="${item.id}">
+          <div class="actions">
+            <button data-id="${item.id}" class="edit-btn" style="background:#dbeafe;color:#1e40af">编辑</button>
+            <button data-id="${item.id}" class="delete-btn" style="background:#fee2e2;color:#991b1b">删除</button>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+
+      container.querySelectorAll('input').forEach(input => {
+        input.addEventListener('change', e => {
+          const id = parseInt(e.target.dataset.id);
+          const item = polygons.find(p => p.id === id);
+          if (item) item.name = e.target.value;
+        });
+      });
+
+      container.querySelectorAll('.edit-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+          const id = parseInt(e.target.dataset.id);
+          const item = polygons.find(p => p.id === id);
+          if (item) enableEdit(item);
+        });
+      });
+
+      container.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+          const id = parseInt(e.target.dataset.id);
+          deletePolygon(id);
+        });
+      });
+    }
+
+    function deletePolygon(id) {
+      const idx = polygons.findIndex(p => p.id === id);
+      if (idx === -1) return;
+      const item = polygons[idx];
+      map.remove(item.polygonObj);
+      polygons.splice(idx, 1);
+      renderPolyList();
+      updateStatus();
+    }
+
+    function clearAll() {
+      if (!confirm('确定清空所有描绘的区域？')) return;
+      polygons.forEach(p => map.remove(p.polygonObj));
+      polygons = [];
+      if (polygonEditor) polygonEditor.close();
+      renderPolyList();
+      updateStatus();
+    }
+
+    function updateStatus() {
+      document.getElementById('polyCount').textContent = polygons.length;
+    }
+
+    function exportGeoJSON() {
+      if (polygons.length === 0) {
+        alert('请先描绘至少一个街镇边界');
+        return;
+      }
+      const features = polygons.map(item => {
+        const coords = [item.path];
+        // 尝试修复自相交并保证闭合
+        const first = coords[0][0];
+        const last = coords[0][coords[0].length - 1];
+        if (first[0] !== last[0] || first[1] !== last[1]) {
+          coords[0].push([...first]);
+        }
+        return {
+          type: 'Feature',
+          properties: { name: item.name },
+          geometry: { type: 'Polygon', coordinates: coords }
+        };
+      });
+      const geojson = { type: 'FeatureCollection', features };
+      const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'street-boundaries.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      document.getElementById('statusText').textContent = '已导出 street-boundaries.json';
+    }
+
+    async function loadExistingBoundaries() {
+      try {
+        const res = await fetch('./public/street-boundaries.json');
+        if (!res.ok) throw new Error('未找到现有边界文件');
+        const geojson = await res.json();
+        let count = 0;
+        geojson.features.forEach(f => {
+          const geom = f.geometry;
+          if (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon') return;
+          const coords = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+          coords.forEach(poly => {
+            const path = poly[0].map(c => new AMap.LngLat(c[0], c[1]));
+            const polygonObj = new AMap.Polygon({
+              path,
+              fillColor: '#f59e0b',
+              strokeColor: '#d97706',
+              strokeWeight: 1,
+              fillOpacity: 0.15,
+              zIndex: 1
+            });
+            map.add(polygonObj);
+            count++;
+          });
+        });
+        document.getElementById('statusText').textContent = `已加载现有边界参考：${count} 个面`;
+      } catch (err) {
+        alert('加载失败：' + err.message);
+      }
+    }
+
+    function saveProject() {
+      const project = {
+        bounds: {
+          north: document.getElementById('north').value,
+          south: document.getElementById('south').value,
+          west: document.getElementById('west').value,
+          east: document.getElementById('east').value,
+          opacity: document.getElementById('opacity').value
+        },
+        imageUrl: currentImageUrl,
+        polygons: polygons.map(p => ({ id: p.id, name: p.name, path: p.path }))
+      };
+      const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'trace-project.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      document.getElementById('statusText').textContent = '工程已保存';
+    }
+
+    function loadProject(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const project = JSON.parse(ev.target.result);
+          // 清空现有
+          polygons.forEach(p => map.remove(p.polygonObj));
+          polygons = [];
+
+          if (project.bounds) {
+            document.getElementById('north').value = project.bounds.north;
+            document.getElementById('south').value = project.bounds.south;
+            document.getElementById('west').value = project.bounds.west;
+            document.getElementById('east').value = project.bounds.east;
+            if (project.bounds.opacity) {
+              document.getElementById('opacity').value = project.bounds.opacity;
+              document.getElementById('opacityVal').textContent = project.bounds.opacity;
+            }
+          }
+          if (project.imageUrl) {
+            currentImageUrl = project.imageUrl;
+            updateImageOverlay();
+          }
+          if (project.polygons) {
+            project.polygons.forEach(p => {
+              const path = p.path.map(c => new AMap.LngLat(c[0], c[1]));
+              const polygonObj = new AMap.Polygon({
+                path,
+                fillColor: '#3b82f6',
+                strokeColor: '#1d4ed8',
+                strokeWeight: 2,
+                fillOpacity: 0.25,
+                zIndex: 10
+              });
+              map.add(polygonObj);
+              polygons.push({ id: p.id, name: p.name, polygonObj, path: p.path });
+              if (p.id >= nextId) nextId = p.id + 1;
+            });
+          }
+          renderPolyList();
+          updateStatus();
+          document.getElementById('statusText').textContent = '工程已加载';
+        } catch (err) {
+          alert('工程文件解析失败：' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    initMap().catch(err => {
+      console.error(err);
+      document.getElementById('statusText').textContent = '地图加载失败：' + err.message;
+    });
+  </script>
+</body>
+</html>

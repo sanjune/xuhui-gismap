@@ -1,0 +1,24 @@
+# 地图勾边工具 - 设计稿入口
+
+## 项目概述
+基于高德地图 JS API 2.0 的交互式区域勾边工具设计稿。
+
+## 文件结构
+- colors_and_type.css          # 设计变量（颜色/字体/间距/圆角）
+- orchestration-summary.json   # 设计上下文（页面规划/交互连线）
+- partials/project-shell.html  # 共享外壳片段
+- pages/main-workspace.html    # 主工作台页面
+- pages/drawing-mode.html      # 绘制模式页面
+- pages/area-properties.html   # 区域属性页面
+- assets/map-base.jpg          # 地图底图素材（占位）
+
+## 核心页面
+1. main-workspace: 左侧工具栏 + 地图容器 + 底部信息栏 + 右侧区域列表
+2. drawing-mode: 十字光标地图 + 绘制中提示 + 取消按钮
+3. area-properties: 区域名称/颜色/面积/周长/顶点坐标详情
+
+## 设计原则
+- 简洁至上：操作流程最短化
+- 实时反馈：每次点击即时渲染，面积/周长实时显示
+- 悬浮面板：所有 UI 控件采用悬浮层，不占用地图空间
+- 标准输出：GeoJSON FeatureCollection 格式

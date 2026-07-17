@@ -1,0 +1,29 @@
+<!-- 共享外壳片段：主应用布局骨架 -->
+<div class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50">
+  <!-- 顶部栏 -->
+  <header class="h-12 flex items-center px-4 bg-white shadow-sm z-20">
+    <h1 class="text-lg font-semibold text-slate-800">地图勾边工具</h1>
+    <div class="ml-auto text-xs text-slate-400">基于高德地图 JS API 2.0</div>
+  </header>
+
+  <!-- 主区域：包含工具栏、地图、区域列表 -->
+  <div class="flex-1 relative flex overflow-hidden">
+    <!-- 左侧悬浮工具栏 -->
+    <div class="absolute left-4 top-1/2 -translate-y-1/2 z-10">
+      <slot name="toolbar"></slot>
+    </div>
+
+    <!-- 地图容器（占满剩余空间） -->
+    <div id="map-container" class="w-full h-full"></div>
+
+    <!-- 右侧悬浮区域列表 -->
+    <div class="absolute right-4 top-4 z-10">
+      <slot name="polygon-list"></slot>
+    </div>
+  </div>
+
+  <!-- 底部信息栏 -->
+  <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
+    <slot name="info-panel"></slot>
+  </div>
+</div>

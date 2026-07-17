@@ -1,0 +1,55 @@
+{
+  "project": "map-boundary-drawing",
+  "description": "基于高德地图的交互式区域勾边工具",
+  "pages": [
+    {
+      "id": "main-workspace",
+      "name": "主工作台",
+      "description": "地图勾边核心操作界面",
+      "components": ["header", "toolbar", "map-container", "info-panel", "polygon-list"]
+    },
+    {
+      "id": "drawing-mode",
+      "name": "绘制模式",
+      "description": "多边形/折线/矩形绘制状态",
+      "interactions": [
+        "click-map-add-vertex",
+        "double-click-close-polygon",
+        "esc-cancel-draw",
+        "right-click-close-polygon"
+      ]
+    },
+    {
+      "id": "area-properties",
+      "name": "区域属性",
+      "description": "选中区域的面积/周长/顶点信息",
+      "components": ["info-panel", "polygon-list"]
+    }
+  ],
+  "interactions": [
+    {
+      "from": "toolbar",
+      "to": "map-container",
+      "action": "mode-switch",
+      "description": "工具栏切换绘制/编辑模式"
+    },
+    {
+      "from": "map-container",
+      "to": "polygon-list",
+      "action": "draw-complete",
+      "description": "绘制完成后自动添加到列表"
+    },
+    {
+      "from": "polygon-list",
+      "to": "map-container",
+      "action": "select-highlight",
+      "description": "列表选中高亮地图上的多边形"
+    },
+    {
+      "from": "keyboard",
+      "to": "global",
+      "action": "shortcuts",
+      "description": "Ctrl+Z撤销, Delete删除, Esc取消"
+    }
+  ]
+}
